@@ -48,11 +48,23 @@ const machine = (text, slow) => new Promise((ok) => {
   if (!window.speechSynthesis) return ok();
   const u = new SpeechSynthesisUtterance(text); u.lang = save.voice === 'uk' ? 'en-GB' : 'en-US'; u.rate = slow ? 0.55 : 0.85; u.onend = u.onerror = ok; speechSynthesis.speak(u);
 });
-const sayWord = (w, slow = false) => (ALL.some((x) => x.id === w.id) ? play(`${save.voice}_${w.id}${slow ? '_slow' : ''}`) : machine(w.show, slow));
+const known = (w) => ALL.some((x) => x.id === w.id), sounds = (w) => (known(w) ? w.parts.map((_, i) => `${save.voice}_snd_${soundOf(w, i)}`) : []);
+const sayWord = (w, slow = false) => (known(w) ? play(`${save.voice}_${w.id}`) : machine(w.show, slow));
+const preload = (w) => { if (known(w)) for (const n of [...sounds(w), `${save.voice}_${w.id}`]) clip(n).catch(() => {}); };
 const line = (k) => { hush(); return Ears.during(() => play(`${save.voice}_line_${k}`)); };
-// Đọc mẫu: chậm trước, thường sau. Trong lúc đó micro bị bịt
-const teach = (w) => { hush(); const id = talk; return Ears.during(async () => { await sayWord(w, true); if (id !== talk) return; await wait(220); if (id === talk) await sayWord(w); }); };
-
+// Đọc mẫu kiểu đánh vần: từng âm (c – ar), rồi cả từ hai lần (car, car). at(i) báo khối đang đọc: số thứ tự, 'all' = cả từ, null = xong.
+// Từ ba mẹ tự nhập không có âm lẻ thu sẵn: đọc chậm rồi đọc thường. Trong lúc đọc, micro bị bịt
+const teach = (w, at = () => {}) => {
+  hush(); const id = talk, live = () => id === talk;
+  return Ears.during(async () => {
+    try {
+      const parts = sounds(w); preload(w);
+      for (let i = 0; i < parts.length; i++) { at(i); await play(parts[i]); if (!live()) return; await wait(170); if (!live()) return; }
+      at('all'); if (parts.length) await wait(130); else await sayWord(w, true);
+      if (!live()) return; if (parts.length) await sayWord(w); if (!live()) return; await wait(350); if (live()) await sayWord(w);
+    } finally { at(null); }
+  });
+};
 // ---------- Hình ----------
 const IMG = {}; const names = ['tank', 'barrel', 'shell', 'chute', 'boss', 'world'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((i) => n + i));
 const ready = Promise.all(names.map((n) => new Promise((ok) => { const i = IMG[n] = new Image(); i.onload = i.onerror = ok; i.src = `img/${n}.webp`; })));
@@ -239,7 +251,7 @@ class Fight {
     for (let i = 0; i < 14; i++) { const x = rand(lo, hi), d = Math.min(900, ...live.filter((o) => o.y < 190).map((o) => Math.abs(o.x - x) - half - Math.max(wordWidth(o.w), 130) / 2)); if (d > room) { room = d; best = x; } }
     if (room < 8) { this.gap = 0.3; return; }
     this.queue.splice(k, 1); this.left--; this.fill();
-    this.words.push({ w: q, x: best, y: -BLOCK - 10, state: 'fall', ph: rand(0, 6), chute: IMG['chute' + (this.st.endless || this.st.custom ? 1 + Math.floor(rand(0, 6)) : this.st.w)] });
+    preload(q); this.words.push({ w: q, x: best, y: -BLOCK - 10, state: 'fall', ph: rand(0, 6), chute: IMG['chute' + (this.st.endless || this.st.custom ? 1 + Math.floor(rand(0, 6)) : this.st.w)] });
     this.gap = Math.max(2.6, this.st.fall / this.most() * 0.7) / save.speed; // bé cần ít nhất chừng này giây cho mỗi chữ
   }
   tick(dt) {
@@ -275,7 +287,7 @@ class Fight {
   }
   async miss(w) {
     w.state = 'down'; w.y = this.ground - BLOCK; this.hearts--; this.misses++; this.combo = 0; this.missed.set(w.w.id, w.w); sfx.miss(); this.paint(); this.shake = 0.5;
-    this.frozen++; await wait(350); await teach(w.w); this.frozen = Math.max(0, this.frozen - 1); if (this.over) return;
+    this.frozen++; await wait(350); await teach(w.w, (i) => { w.at = i; }); this.frozen = Math.max(0, this.frozen - 1); if (this.over) return;
     w.state = 'gone'; this.burst(w.x, w.y + 40, ['#ffffff', '#cfd8e6'], 10, 150);
     if (this.hearts <= 0) return this.end(false);
     this.left++; this.queue.push(w.w); // chữ này sẽ rơi lại để bé đọc lần nữa
@@ -284,7 +296,7 @@ class Fight {
     if (!this.on || this.frozen) return;
     const w = this.words.filter((o) => o.state === 'fall').find((o) => Math.abs(o.x - x) < Math.max(wordWidth(o.w), 130) / 2 + 14 && y > o.y - 125 && y < o.y + BLOCK + 22); if (!w) return;
     if (save.mode === 'tap') return this.hit(w.w);
-    w.hint = true; w.glow = true; this.frozen++; await teach(w.w); w.glow = false; this.frozen = Math.max(0, this.frozen - 1);
+    w.hint = true; w.glow = true; this.frozen++; await teach(w.w, (i) => { w.at = i; }); w.glow = false; this.frozen = Math.max(0, this.frozen - 1);
   }
   burst(x, y, colors, n, v) { for (let i = 0; i < n; i++) { const a = rand(0, 6.28), s = rand(0.3, 1) * v; this.bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * 0.4, r: rand(0, 6), vr: rand(-9, 9), s: rand(9, 22), c: colors[i % colors.length], t: 0, life: rand(0.5, 1) }); } }
   bossAt() { const im = IMG['boss' + this.st.w], h = 270, w = h * im.width / im.height; return { w, h, x: this.W - w / 2 - 14, y: this.ground - h / 2 + 22 + Math.sin(this.t * 2) * 6 }; }
@@ -310,7 +322,7 @@ class Fight {
     g.save(); g.translate(w.x + sway * 5, w.y);
     if (falling) { const h = 128, cw = h * c.width / c.height; g.rotate(sway * 0.025); g.drawImage(c, -cw / 2, -h + 9, cw, h); }
     if (w.glow || w.state === 'down') { const ww = wordWidth(w.w); g.fillStyle = w.glow ? 'rgba(255,255,255,.75)' : 'rgba(255,90,90,.55)'; g.beginPath(); g.roundRect(-ww / 2 - 11, -26, ww + 22, BLOCK + 45, 24); g.fill(); }
-    drawWord(g, w.w, 0, 0, falling ? -2 : 0, false); g.restore();
+    drawWord(g, w.w, 0, 0, falling ? -2 : 0, false, w.at); g.restore();
   }
   drawBoss(g) {
     const b = this.bossAt(), im = IMG['boss' + this.st.w], hp = 1 - this.hitCount / this.st.drops, gone = hp <= 0;
@@ -324,7 +336,7 @@ class Fight {
     save.coins += this.score + extra; if (this.st.s) { const k = `${this.st.w}-${this.st.s}`; if (stars) save.stars[k] = Math.max(save.stars[k] || 0, stars); } const record = this.st.endless && this.hitCount > save.best; if (record) save.best = this.hitCount; store();
     await wait(won ? 700 : 300); if (this.over) return;
     const row = el('div', 'stars', [1, 2, 3].map((k) => `<u class="${k <= stars ? 'on' : ''}" style="animation-delay:${k * 0.18}s">${I.star}</u>`).join('')), list = el('div', 'again');
-    for (const w of this.missed.values()) { const b = btn('listen', '', () => teach(w)); b.append(wordImage(w)); b.insertAdjacentHTML('beforeend', I.speaker); b.setAttribute('aria-label', 'Listen: ' + w.show); list.append(b); }
+    for (const w of this.missed.values()) { const pic = wordImage(w), b = btn('listen', '', () => teach(w, pic.light)); b.append(pic); b.insertAdjacentHTML('beforeend', I.speaker); b.setAttribute('aria-label', 'Listen: ' + w.show); list.append(b); }
     const cheap = TANKS.find((t) => !save.owned.includes(t.id) && t.price <= save.coins), acts = el('div', 'acts'), { w, s } = this.st, nx = won && s ? (s < 4 ? [w, s + 1] : w < 6 ? [w + 1, 1] : null) : null;
     acts.append(btn('big', 'Map<small>Bản đồ</small>', () => { this.quit(); map(); }), btn('big', 'Again<small>Chơi lại</small>', () => battle(this.st.custom ? customStage() : this.st.endless ? endlessStage() : stageOf(w, s))));
     if (cheap) acts.append(btn('big buy', 'New tank!<small>Đủ xu đổi xe</small>', () => { this.quit(); garage(cheap.id); })); if (nx) acts.append(btn('big go', `${I.play}<span>Next<small>Màn tiếp</small></span>`, () => battle(stageOf(...nx))));

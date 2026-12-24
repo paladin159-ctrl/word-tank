@@ -29,6 +29,10 @@ function soundsLike(a, b) {
   return l.length - s.length === 1 && s.length >= 2 && (l.startsWith(s) || [...l].some((_, i) => l.slice(0, i) + l.slice(i + 1) === s));
 }
 
+// Tiếng của từng khối khi đánh vần (tên file audio/uk_snd_*.mp3)
+const SOUND = { c: 'k', se: 's', ce: 's', ve: 'v', ge: 'j', wh: 'w', ir: 'er', ur: 'er' };
+const soundOf = (w, i) => { const p = w.parts[i].toLowerCase(); return w.id === 'germ' && p === 'g' ? 'j' : SOUND[p] || p; };
+
 const WORLDS = [
   { id: 1, name: 'Block Meadow', vi: 'Đồng cỏ', teams: ['ar'], boss: 'Grumpy Bush', color: '#58b947' },
   { id: 2, name: 'Sandy Beach', vi: 'Bãi biển', teams: ['or'], boss: 'Captain Claw', color: '#f0a63c' },
@@ -57,4 +61,4 @@ const TANKS = [
 // Câu thoại thu sẵn: tên file -> nội dung
 const LINES = { go: "Let's go! Read the words!", great: 'Great shot!', super: 'Super reading!', wow: 'Wow! Amazing!', boss: 'Uh oh! Here comes the boss!', win: 'You did it! Well done!', again: "Good try! Let's play again!", newtank: 'Yay! A new tank!', tank: 'I am your tank. Read a word, and I will shoot!' };
 
-if (typeof module !== 'undefined') module.exports = { ALL, LINES, LIST, soundsLike, phon, splitWord, stageOf };
+if (typeof module !== 'undefined') module.exports = { ALL, soundOf, LINES, LIST, soundsLike, phon, splitWord, stageOf };

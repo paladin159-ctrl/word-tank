@@ -52,10 +52,20 @@ function drawBlock(g, p, x, y, look = 0, happy = false) {
     }
   }
 }
-function drawWord(g, w, cx, y, look, happy) { let x = cx - wordWidth(w) / 2; for (const p of w.parts) { drawBlock(g, p, x, y, look, happy); x += blockWidth(p) + 3; } }
+// at: khối đang được đọc (số thứ tự, hoặc 'all') thì nhảy lên và sáng viền; các khối khác mờ đi
+function drawWord(g, w, cx, y, look, happy, at = null) {
+  let x = cx - wordWidth(w) / 2;
+  w.parts.forEach((p, i) => {
+    const bw = blockWidth(p), on = at === i || at === 'all', up = at === i ? 12 : 0;
+    g.save(); if (at !== null && !on) g.globalAlpha = 0.4;
+    drawBlock(g, p, x, y - up, look, happy || on);
+    if (at === i) { g.strokeStyle = '#ffe14d'; g.lineWidth = 6; g.beginPath(); g.roundRect(x - 1, y - up - 1, bw + 2, BLOCK + 9, 16); g.stroke(); }
+    g.restore(); x += bw + 3;
+  });
+}
 
 // Từ dưới dạng hình cho các màn hình ngoài trận đấu
 function wordImage(w) {
   const c = document.createElement('canvas'), d = 2, W = wordWidth(w) + 8; c.width = W * d; c.height = 106 * d; c.className = 'wordimg'; c.setAttribute('aria-label', w.show);
-  const g = c.getContext('2d'); g.scale(d, d); drawWord(g, w, W / 2, 23, 0, true); return c;
+  const g = c.getContext('2d'); g.scale(d, d); c.light = (at) => { g.clearRect(0, 0, W, 106); drawWord(g, w, W / 2, 23, 0, true, at); }; c.light(null); return c;
 }
