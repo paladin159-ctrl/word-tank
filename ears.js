@@ -72,7 +72,8 @@ const Ears = (() => {
   };
 
   // ---------- Web ----------
-  const MODEL = 'model/model.tar.gz', FLAG = 'wordtank-model';
+  const MODEL = new URL('model/model.tar.gz', document.baseURI).href, // đủ địa chỉ: vosk.js chạy trong worker, đường dẫn ngắn sẽ tính từ gốc trang
+     FLAG = 'wordtank-model';
   let model = null, loading = null, rec = null, ctx = null, stream = null, nodes = [];
   // Tải trước để có thanh tiến độ; sau đó vosk.js lấy lại từ bộ nhớ đệm và tự cất vào máy cho lần sau
   async function prefetch() {
@@ -86,7 +87,8 @@ const Ears = (() => {
     return loading = loading || (async () => {
       if (!window.Vosk) await script('vosk.js');
       await prefetch(); progress(null);
-      model = await window.Vosk.createModel(MODEL, -1);
+      // Worker hỏng thì vosk.js im lặng mãi: quá 3 phút coi như lỗi để hiện nút thử lại
+      model = await Promise.race([window.Vosk.createModel(MODEL, -1), new Promise((_, no) => setTimeout(() => no(new Error('model: quá lâu')), 180000))]);
       try { localStorage.setItem(FLAG, '1'); } catch { /* chế độ ẩn danh */ }
       return model;
     })().catch((e) => { loading = null; throw e; });
