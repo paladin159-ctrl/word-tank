@@ -179,7 +179,7 @@ class Fight {
   fill() { let guard = 0; while (this.queue.length < Math.min(this.left, 20) && guard++ < 50) this.queue.push(...shuffle(this.st.pool)); if (this.queue.length > this.left) this.queue.length = this.left; }
   ui() {
     this.cv = el('canvas', 'cv'); this.g = this.cv.getContext('2d');
-    this.hud = el('div', 'hud'); this.hh = el('div', 'hearts'); this.hc = el('div', 'coins', `${I.coin}<b>0</b>`); this.prog = el('div', 'prog', '<i></i>'); this.hud.append(this.hh, this.prog, this.hc, btn('round', I.pause, () => this.pause()));
+    this.hud = el('div', 'hud'); this.hh = el('div', 'hearts'); this.hc = el('div', 'coins', `${I.coin}<b>0</b>`); this.prog = el('div', 'prog', '<i></i>'); this.hud.append(this.hh, this.hc, this.prog, btn('round', I.pause, () => this.pause()));
     this.mic = el('div', 'micbar', `<span class="mi">${I.mic}</span><span class="heard">Read a word!</span>`); if (save.mode !== 'mic') this.mic.hidden = true;
     this.s = show('fight', this.cv, this.hud, this.mic); this.size(); this.paint();
     this.cv.onpointerdown = (e) => { const r = this.cv.getBoundingClientRect(); this.touch((e.clientX - r.left) / r.width * this.W, (e.clientY - r.top) / r.height * H); };
@@ -230,7 +230,7 @@ class Fight {
   loop() { let last = performance.now(); const step = (now) => { this.raf = requestAnimationFrame(step); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t += dt; this.tick(dt); this.draw(); }; this.raf = requestAnimationFrame(step); }
   most() { return this.st.endless ? Math.min(7, 2 + Math.floor(this.hitCount / 8)) : this.st.most; }
   spawn() {
-    const live = this.words.filter((w) => w.state !== 'gone'), max = this.st.boss ? this.W - 330 : this.W - 20, min = this.W * (this.st.boss ? 0.36 : 0.42);
+    const live = this.words.filter((w) => w.state !== 'gone'), max = this.st.boss ? this.W - 330 : this.W - 110, min = this.W * (this.st.boss ? 0.36 : 0.42);
     // Chọn từ không dễ lẫn với từ đang rơi
     const k = this.queue.findIndex((q) => !live.some((o) => o.w.id === q.id || o.w.id.startsWith(q.id) || q.id.startsWith(o.w.id) || soundsLike(o.w, q)));
     if (k < 0) { this.gap = 0.5; return; }
